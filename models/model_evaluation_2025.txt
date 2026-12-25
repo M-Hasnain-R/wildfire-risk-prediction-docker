@@ -1,0 +1,88 @@
+WILDFIRE FIRMS-DETECTION MODEL EVALUATION
+========================================
+Target: fire_detected (1 = FIRMS detection recorded; 0 = no FIRMS detection recorded)
+Task: binary classification
+Overall class distribution: {0: 67420, 1: 20260}
+
+DATA SPLITS
+-----------
+Development data: 2023-2024
+Stratified train_test_split: test_size=0.2, random_state=42, stratify=y
+Internal training rows: 46784
+Internal holdout rows: 11696
+Chronological future test: 2025 (kept separate before model fitting/search)
+2025 rows: 29200
+
+BASELINE
+--------
+DummyClassifier(strategy='most_frequent')
+Internal holdout accuracy: 0.7684
+Internal holdout F1: 0.0000
+2025 holdout accuracy: 0.7701
+2025 holdout F1: 0.0000
+
+PREPROCESSING PIPELINE
+----------------------
+ColumnTransformer: numeric columns -> SimpleImputer(strategy='median')
+Final estimator: RandomForestClassifier(class_weight='balanced', random_state=42, n_jobs=1)
+Preprocessing is fitted inside each CV training fold through the Pipeline.
+
+GRIDSEARCHCV
+------------
+Parameter grid: {'classifier__n_estimators': [100, 200], 'classifier__max_depth': [12, 18]}
+CV: StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+Scoring: f1
+Candidates: 4
+Fits: 20 CV fits + 1 refit = 21
+Best parameters: {'classifier__max_depth': 18, 'classifier__n_estimators': 100}
+Best mean CV F1: 0.6126
+
+TUNED PIPELINE — STRATIFIED INTERNAL HOLDOUT (2023-2024)
+--------------------------------------------------------
+Accuracy: 0.8038
+Precision: 0.5590
+Recall: 0.7235
+F1-score: 0.6307
+Confusion matrix (rows=actual, columns=predicted; labels 0,1):
+[[7441 1546]
+ [ 749 1960]]
+Classification report:
+                        precision    recall  f1-score   support
+
+No FIRMS detection (0)       0.91      0.83      0.87      8987
+   FIRMS detection (1)       0.56      0.72      0.63      2709
+
+              accuracy                           0.80     11696
+             macro avg       0.73      0.78      0.75     11696
+          weighted avg       0.83      0.80      0.81     11696
+
+
+FINAL PIPELINE — CHRONOLOGICAL 2025 HOLDOUT
+--------------------------------------------
+Accuracy: 0.7749
+Precision: 0.5075
+Recall: 0.7023
+F1-score: 0.5892
+Confusion matrix (rows=actual, columns=predicted; labels 0,1):
+[[17911  4575]
+ [ 1999  4715]]
+Classification report:
+                        precision    recall  f1-score   support
+
+No FIRMS detection (0)       0.90      0.80      0.84     22486
+   FIRMS detection (1)       0.51      0.70      0.59      6714
+
+              accuracy                           0.77     29200
+             macro avg       0.70      0.75      0.72     29200
+          weighted avg       0.81      0.77      0.79     29200
+
+
+INTERPRETATION
+--------------
+Best CV F1: 0.6126; internal holdout F1: 0.6307; 2025 F1: 0.5892.
+The internal holdout and CV are from 2023-2024; 2025 is a separate later-year evaluation.
+The 2025 holdout is the more relevant check for forward-in-time generalization.
+Target 1 means a NASA FIRMS detection was recorded. Target 0 means no FIRMS detection was recorded; it does not prove no fire occurred.
+This evaluation applies only to the selected 80 grid cells and current regional bounding box, not all of California or arbitrary locations.
+predict_proba() is a model score for the FIRMS-detection label, not a calibrated probability of a real wildfire.
+Do not use this educational prototype for emergency or safety decisions.

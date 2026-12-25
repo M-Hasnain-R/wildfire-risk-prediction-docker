@@ -1,0 +1,21 @@
+# Local credentials and Python environments
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Git and editor files
+.git/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Runtime data and trained artifacts are mounted into containers via Compose.
+data/
+models/
+staging/
+
+# Local logs and temporary files
+*.log
+*.tmp

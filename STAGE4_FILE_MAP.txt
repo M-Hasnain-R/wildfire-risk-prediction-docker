@@ -1,0 +1,5 @@
+Files to replace: docker-compose.yml, services/worker/worker.py, services/worker/requirements.txt,
+services/worker/Dockerfile, services/ingestor/ingestor.py, services/ingestor/requirements.txt.
+Folders to add/merge: services/api, services/live-dashboard, monitoring.
+Never replace: .env, database/init/001_schema.sql, services/ingestor/entrypoint.sh, data, models, staging,
+root Dockerfile, PostgreSQL/RabbitMQ/Redis named volumes.

@@ -1,0 +1,4 @@
+sensor_id,observed_at,latitude,longitude,temperature_c,humidity_pct,wind_speed_kmh,precipitation_mm
+CA-SENSOR-001,2026-12-24T08:00:00-08:00,41.50,-123.50,18.4,38,12.5,0.0
+CA-SENSOR-002,2026-12-24T08:05:00-08:00,38.00,-120.00,21.1,32,18.0,0.0
+CA-SENSOR-003,2026-12-24T08:10:00-08:00,34.50,-117.50,24.8,25,22.4,0.0

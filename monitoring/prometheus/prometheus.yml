@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: wildfire-workers
+    dns_sd_configs:
+      - names: [worker]
+        type: A
+        port: 9100
+        refresh_interval: 15s
+
+  - job_name: wildfire-api
+    static_configs:
+      - targets: [api:8000]
+    metrics_path: /metrics
+
+  - job_name: rabbitmq
+    static_configs:
+      - targets: [rabbitmq:15692]
+
+  - job_name: ingestor-pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: [pushgateway:9091]

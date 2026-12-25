@@ -1,0 +1,260 @@
+name: wildfire-risk-docker
+
+services:
+  wildfire-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: wildfire-risk-prediction:stage1
+    container_name: wildfire-risk-app
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ./data/processed:/app/data/processed:ro
+      - ./models:/app/models:ro
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 25s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: wildfire-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wildfire_db}
+      POSTGRES_USER: ${POSTGRES_USER:-wildfire_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Add POSTGRES_PASSWORD to your local .env file}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wildfire_app} -d ${POSTGRES_DB:-wildfire_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: wildfire-rabbitmq
+    hostname: wildfire-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-wildfire}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Add RABBITMQ_DEFAULT_PASS to your local .env file}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: wildfire-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  ingestor:
+    build:
+      context: .
+      dockerfile: services/ingestor/Dockerfile
+    image: wildfire-ingestor:stage4
+    container_name: wildfire-ingestor
+    env_file: [.env]
+    environment:
+      FIRMS_LIVE_SOURCE: ${FIRMS_LIVE_SOURCE:-VIIRS_SNPP_NRT}
+      FIRMS_DAY_RANGE: ${FIRMS_DAY_RANGE:-1}
+      WEATHER_API_URL: https://api.open-meteo.com/v1/forecast
+      WEATHER_LOCATION_LIMIT: ${WEATHER_LOCATION_LIMIT:-4}
+      WEATHER_TIMEZONE: America/Los_Angeles
+      INGEST_CRON: "${INGEST_CRON:-*/5 * * * *}"
+      STAGING_DIR: /app/staging
+      INBOX_DIR: /app/staging/inbox
+      GRID_CSV: /app/data/processed/selected_grid_cells.csv
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-wildfire_db}
+      POSTGRES_USER: ${POSTGRES_USER:-wildfire_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Add POSTGRES_PASSWORD to your local .env file}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-wildfire}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Add RABBITMQ_DEFAULT_PASS to your local .env file}
+      RABBITMQ_QUEUE: wildfire.batches
+      RABBITMQ_DLX: wildfire.batches.dlx
+      RABBITMQ_DLQ: wildfire.batches.dlq
+      RABBITMQ_DLQ_ROUTING_KEY: wildfire.batches.dead
+      PROMETHEUS_PUSHGATEWAY: pushgateway:9091
+    volumes:
+      - ./staging:/app/staging
+      - ./data/processed/selected_grid_cells.csv:/app/data/processed/selected_grid_cells.csv:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      pushgateway: {condition: service_started}
+    restart: unless-stopped
+    init: true
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
+    image: wildfire-worker:stage4
+    env_file: [.env]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-wildfire_db}
+      POSTGRES_USER: ${POSTGRES_USER:-wildfire_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Add POSTGRES_PASSWORD to your local .env file}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-wildfire}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Add RABBITMQ_DEFAULT_PASS to your local .env file}
+      RABBITMQ_QUEUE: wildfire.batches
+      RABBITMQ_DLX: wildfire.batches.dlx
+      RABBITMQ_DLQ: wildfire.batches.dlq
+      RABBITMQ_DLQ_ROUTING_KEY: wildfire.batches.dead
+      RABBITMQ_RETRY_QUEUE: wildfire.batches.retry
+      WORKER_RETRY_DELAY_MS: "10000"
+      WORKER_MAX_ATTEMPTS: "3"
+      WORKER_PREFETCH: "1"
+      WORKER_METRICS_PORT: "9100"
+      STAGING_DIR: /app/staging
+      WEATHER_TIMEZONE: America/Los_Angeles
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_CHANNEL: wildfire.events
+      LOG_LEVEL: INFO
+    volumes:
+      - ./staging:/app/staging:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    image: wildfire-api:stage4
+    container_name: wildfire-api
+    env_file: [.env]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-wildfire_db}
+      POSTGRES_USER: ${POSTGRES_USER:-wildfire_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Add POSTGRES_PASSWORD to your local .env file}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_CHANNEL: wildfire.events
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+    init: true
+
+  live-dashboard:
+    build:
+      context: .
+      dockerfile: services/live-dashboard/Dockerfile
+    image: wildfire-live-dashboard:stage4
+    container_name: wildfire-live-dashboard
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    restart: unless-stopped
+
+  pushgateway:
+    image: prom/pushgateway:latest
+    container_name: wildfire-pushgateway
+    expose: ["9091"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: wildfire-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - pushgateway
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: wildfire-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-wildfire-local-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wildfire Pulse | Live Pipeline</title><link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar"><div><span class="eyebrow">WILDFIRE MONITORING</span><h1>Wildfire Pulse</h1><p>Live detections, forecast conditions and pipeline activity</p></div><div class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Connecting…</span></div></header>
+  <main>
+    <section class="cards">
+      <article class="card"><span>Fire detections stored</span><strong id="fires-count">—</strong><small>NASA FIRMS records</small></article>
+      <article class="card"><span>Weather readings stored</span><strong id="weather-count">—</strong><small>Unique location / forecast times</small></article>
+      <article class="card"><span>Completed batches</span><strong id="done-count">—</strong><small>Processed by workers</small></article>
+      <article class="card"><span>Pending / failed</span><strong id="pending-count">—</strong><small id="failed-count">Failed: —</small></article>
+    </section>
+    <section class="panel"><div class="panel-head"><div><h2>Latest weather readings</h2><p>Recent hourly conditions received from Open-Meteo</p></div><span id="updated-at" class="muted">Waiting for data</span></div><div class="table-wrap"><table><thead><tr><th>Forecast time (UTC)</th><th>Latitude</th><th>Longitude</th><th>Temp °C</th><th>Humidity</th><th>Rain mm</th><th>Wind km/h</th></tr></thead><tbody id="weather-body"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody></table></div></section>
+    <section class="two-col">
+      <article class="panel"><div class="panel-head"><div><h2>Recent fire detections</h2><p>NASA FIRMS satellite detections</p></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Latitude</th><th>Longitude</th><th>FRP</th><th>Intensity</th></tr></thead><tbody id="fires-body"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table></div></article>
+      <article class="panel"><div class="panel-head"><div><h2>Recent ingestion batches</h2><p>Database batch ledger</p></div></div><div class="table-wrap"><table><thead><tr><th>Source</th><th>Status</th><th>Records</th><th>Created (UTC)</th></tr></thead><tbody id="batches-body"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></article>
+    </section>
+    <section class="panel events"><div class="panel-head"><div><h2>Live event stream</h2><p>Worker events delivered through Redis Pub/Sub and WebSocket</p></div><span class="live-pill">LIVE</span></div><div id="event-list" class="event-list"><p class="empty">Waiting for worker batch events…</p></div></section>
+    <footer>Data is for pipeline demonstration and situational awareness, not an emergency warning system. Fire detections depend on current satellite observations.</footer>
+  </main>
+  <script src="/app.js"></script>
+</body></html>
