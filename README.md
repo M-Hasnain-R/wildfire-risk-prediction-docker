@@ -399,3 +399,10 @@ Do not claim a current live fire detection if the NASA feed has returned only an
 - Redis Pub/Sub is best-effort and transient; PostgreSQL remains the durable system of record.
 - Prometheus worker Counters are process-local and reset when workers restart or are recreated.
 - This is an academic prototype, not an emergency warning or response system.
+- 
+- 👥 Team Members
+Group Project — Programming for AI, 3rd Semester Group Name : "SyNtaX_ErRor"
+
+Member 1: [Muhammad Hasnain Raza (2025-AI-417)]
+Member 2: [Urooj Iftikhar (2025-AI-386)]
+
